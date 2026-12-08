@@ -1,0 +1,397 @@
+---
+title: "Final Dashboard"
+author: Yuelin He, Avery Lee, Collin Li, Ethan Hsu
+date: today
+format: 
+  dashboard:
+    theme: default
+    orientation: rows
+    embed-resources: true
+editor: 
+  markdown: 
+    wrap: 72
+---
+
+# Page 1
+![A basketball player showing his pure unbridled excitement about holding a basketball.](basketmbal.png){width=10%}
+
+
+
+::: {.card title="Providing Topical Overview"}
+Our project studies the unexpected explosive performances of NBA players. The link shows how to turn one game into one number using box-score stats. Our project uses a number like this to measure how far a game is from a player’s normal level. The source uses fixed weights for points, rebounds, assists, and other stats. The source does not directly solve our data question, only providing information on each statistic given and used in basketball. The source shows the measure of a player’s value compared with the league average. This source used a metric to estimate expected player quality. Again, only provides the data equivalent of an API for basketball terms and stats.
+
+The source shows a player carrying a team over a whole Finals series using RAPTOR WAR. The source offered a series-level reference to measure the impact. This does not relate to our topic, it’s just a similar use of the same–if not similar–data. This source showed many extreme scoring games in one season. This source used a season-level count of outliers. We used a player-level deviation and then connected it to the season context. This source analyzes similar data but answers a different question.
+
+The source shows a bench player who had an average of under five points suddenly scoring 34 in a single game. We will be finding extreme scores similar to this scenario using this data. It’s a single case story with narrative context. We will be discussing broader datasets and analyzing all cases.
+
+Our project studies the unexpected explosive performances of NBA players. Our main research questions are: **1. How does playing time relate to a player’s scoring performance? 2. Are NBA players more likely to have unexpected breakout performances in home games or away games? 3. Are there specific teams that are more prone to having opposing players breakout unexpectedly?** The significance of studying these topics is that it can help fans understand player performance and game situations. In this research, we used datasets like The Pudding NBA Unexpected, Kaggle Player Statistics, and ID Crosswalk (a small table used to link the two datasets).
+
+The limitation of these datasets is that they don’t observe players' subsequent performances and only focus on the current game, so they’re not comprehensive. This dataset lacks information on teammates’ status, coaching decisions and tactical role changes, opponents’ tactical setups, and environmental factors at the game. It also doesn’t include descriptions of players’ condition or events on the day of the match. This database is public and highly anonymized, supporting privacy, transparency, and explainability. However, it lacks clear accountability mechanisms and standards for safe use, and fairness and non-discrimination tests are also insufficient (possibly because the collected information is biased towards certain teams/players/ethnicities, based on personal preferences). Human oversight of the technology, professional responsibility, and safeguards for promoting human values are also unclear. Some parts of the data are NA, but overall, the analysis is fairly complete.
+:::
+
+::: {.card title="Providing Data Context"}
+##### Dataset 1: The Greatest Unexpected NBA Performances
+
+Data source:
+<https://github.com/the-pudding/data/blob/master/nba-unexpected/nba.csv>
+
+This dataset was created by Russell Samora from The Pudding using data
+from Basketball-Reference. This dataset contains 1,703 records and 19
+variables, covering NBA game performances from 1985 to 2022. Each row
+records a player's most unexpected game performance, including points,
+rebounds, assists, and game score. However, this dataset only includes
+unexpected performances and does not represent all NBA games.
+
+##### Dataset 2: Historical NBA Data and Player Box Scores
+
+Data source:
+<https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores>
+
+This dataset was created by Eoin A. Moore. This dataset contains
+1,675,925 records and 40 variables, covering NBA games in the United
+States and Canada from November 1946 to November 2026. Each row records
+statistics for a player in a single game: playing time, points scored,
+opposing team, and whether the game was played at home or away. The
+large number of records allows us to gain a more comprehensive
+understanding of NBA player performance. Some records are missing
+information, and the dataset does not include factors such as injuries
+or coaching decisions.
+
+##### Dataset 3: ID Crosswalk
+
+Data source: Provided by Russell Samora via email.
+
+After contacting Russell Samora, he provided the dataset via email. This
+dataset contains 2,584 records and two variables: bbrID and nbaID. Each
+row maps a Basketball-Reference player ID to an NBA player ID. This
+allows us to identify players and merge game records. However, some
+records could not be matched, so merging the two main datasets resulted
+in 1,390 records. This dataset does not cover every NBA player.
+:::
+
+::: {.card title="Setup"}
+```{r}
+#| echo: true
+# Currently having trouble getting all of the code to show. I talked to Professor
+# Thayer and he said to just leave a comment explaining the issue. Sorry!
+library("dplyr")
+library("ggplot2")
+library("plotly")
+library("tidyr")
+library("gganimate")
+library("gifski")
+
+the_pudding_df <- read.csv("https://raw.githubusercontent.com/the-pudding/data/master/nba-unexpected/nba.csv", sep = ",")
+bbrID_to_playerID <- read.csv("id-crosswalk.csv")
+kaggle_player_stats_df <- read.csv("PlayerStatistics.csv")
+
+kaggle_with_bbrID_df <- inner_join(kaggle_player_stats_df, bbrID_to_playerID, join_by(personId == nbaID), relationship = "many-to-many")
+
+kaggle_with_bbrID_df <-
+  kaggle_with_bbrID_df |>
+  mutate(cleanedDates = substr(gameDateTimeEst, 1, 10))
+
+unexpected_players_df <- inner_join(
+  the_pudding_df, kaggle_with_bbrID_df, 
+  join_by(
+    bbrID, 
+    Date == cleanedDates))
+
+total_num_rows <- nrow(unexpected_players_df)
+
+dataframe <- left_join(the_pudding_df, kaggle_with_bbrID_df, join_by(bbrID))
+missing_data_df <-
+  dataframe |>
+  filter(is.na(personId))
+
+estimated_margin_of_error <- 
+  round(nrow(missing_data_df) / nrow(the_pudding_df) * 100, 2)
+estimated_margin_of_error_str <- paste0("Estimated margin of error: ", estimated_margin_of_error, "%")
+
+unexpected_players_df_clean <- unexpected_players_df |>
+  mutate(numMinutes = as.numeric(numMinutes)) |>
+  select(-gameLabel, -gameSubLabel, -seriesGameNumber, -comment) |>
+  filter(!is.na(bbrID), !is.na(PTS)) |>
+  mutate(startingPosition = na_if(startingPosition, ""))
+
+unexpected_players_df_clean <- unexpected_players_df_clean |>
+  mutate(points_per_minute = PTS / as.numeric(numMinutes))
+
+example <-
+  unexpected_players_df_clean |>
+  select(points_per_minute)
+```
+:::
+
+# Page 2
+
+## Row {height=30%}
+::: {.card title="How does playing time relate to a player's scoring performance?"}
+```{r}
+#| echo: false
+ggplot(unexpected_players_df_clean, aes(x = numMinutes, y = PTS)) +
+  geom_point(alpha = 0.5, color = "steelblue") +
+  geom_smooth(method = "lm", color = "darkred", se = FALSE) +
+  labs(
+    title = "Playing time vs. Scoring",
+    x = "Minutes Played",
+    y = "Total Points (PTS)"
+  ) +
+  theme_minimal()
+```
+:::
+
+
+
+::: {.card title="Analysis"}
+The line of best fit shows that there is a positive trend, depicting how
+when players log more minutes, their scoring performance increases.
+According to the graph, most performances cluster tightly between 25 and
+42 minutes played and 15 to 40 total points scored, indicating that the
+majority of unexpected performances happen when a player gets
+\*\*'starter-level' minutes.
+
+\*\* Starter-level minutes can be subjective. Because there are 48
+minutes in a basketball game exlcuding overtime, starter-level minutes
+in this case accounts for half or more of the game played.
+:::
+
+::: {.card title="Code"}
+```{r}
+#| echo: true
+a <- # So that it doesn't make another plot
+  ggplot(unexpected_players_df_clean, aes(x = numMinutes, y = PTS)) +
+  geom_point(alpha = 0.5, color = "steelblue") +
+  geom_smooth(method = "lm", color = "darkred", se = FALSE) +
+  labs(
+    title = "Playing time vs. Scoring",
+    x = "Minutes Played",
+    y = "Total Points (PTS)"
+  ) +
+  theme_minimal()
+```
+
+:::
+
+# Page 3
+
+## Row {height=30%}
+::: {.card title="Are NBA players more likely to have unexpected breakout performances in home games or away games?"}
+```{r}
+#| echo: false
+# Currently having trouble getting all of the code to show. I talked to Professor
+# Thayer and he said to just leave a comment explaining the issue. Sorry!
+data <-
+  unexpected_players_df_clean |>
+  group_by(home) |>
+  summarize(count = n())
+
+home <-
+  data |>
+  pull(count)
+
+a <- ggplot(data = data) +
+  geom_col(
+    mapping = aes(
+      x = home,
+      y = count,
+      fill = home
+    )
+  ) +
+  labs(
+    title = "Home vs. Away",
+    x = "Away/Home",
+    y = "Occurrences",
+    fill = "Home (1), Away (0)"
+  )
+
+ggplotly(a)
+```
+
+Over here, we have a bar chart showing the amounts of unexpected games that happen
+at a player's home arena VS at away games. While the data shows that it is relatively close,
+there is a higher chance for players to step up in home games at approximately `r round(home[2] / (home[1] + home[2]) * 100, 2)`%.
+:::
+
+:::{.card title ="Code"}
+```{r}
+#| echo: true
+# Currently having trouble getting all of the code to show. I talked to Professor
+# Thayer and he said to just leave a comment explaining the issue. Sorry!
+data <-
+  unexpected_players_df_clean |>
+  group_by(home) |>
+  summarize(count = n())
+
+home <-
+  data |>
+  pull(count)
+
+a <- ggplot(data = data) +
+  geom_col(
+    mapping = aes(
+      x = home,
+      y = count,
+      fill = home
+    )
+  ) +
+  labs(
+    title = "Home vs. Away",
+    x = "Away/Home",
+    y = "Occurrences",
+    fill = "Home (1), Away (0)"
+  )
+
+# ggplotly(a) hiding output to prevent duplicate graphs
+```
+:::
+
+# Page 4
+
+## Row {height=50%}
+:::{.card title ="Are there specific teams that are more prone to having opposing players breakout unexpectedly?"}
+
+```{r}
+#| echo: true
+# Currently having trouble getting all of the code to show. I talked to Professor
+# Thayer and he said to just leave a comment explaining the issue. Sorry!
+test <-
+  unexpected_players_df_clean |>
+  group_by(opponentteamName) |>
+  summarize(count = n())
+
+ggplot(data = test) +
+  geom_col(
+    mapping = aes(
+      x = opponentteamName,
+      y = count,
+      fill = count
+    )
+) + 
+  labs(title = "Total Amounts of Unexpected Games Against",
+       x = "Teams",
+       y = "Occurrences",
+       fill = "Legend Title") + guides(x = guide_axis(angle = 60)
+  )
+```
+This graph shows the number of times each team has had a game where a player
+unexpectedly surpassed expectations and scored an incredible amount of points.
+Brighter columns signify higher occurrence counts.
+:::
+:::{.card title ="Top 3 Teams that Suffer from Unexpected Players"}
+```{r}
+#| echo: true
+# Currently having trouble getting all of the code to show. I talked to Professor
+# Thayer and he said to just leave a comment explaining the issue. Sorry!
+test2 <-
+  test |>
+  filter(count >= max(count) * 0.9)
+
+ggplot(data = test2) +
+  geom_col(
+    mapping = aes(
+      x = opponentteamName,
+      y = count,
+      fill = opponentteamName
+    )
+  ) + 
+  labs(title = "Top 3 Teams that Suffer from Unexpected Players",
+           x = "Teams",
+           y = "Amount of Occurrences",
+           fill = "Teams")
+```
+This bar graph shows the top three teams that have had unexpected games go against
+their favor, which are the Bucks, Nuggets, and Warriors in this case.
+:::
+:::{.card title ="Timeline of Unexpected Game Occurrences for the Top Teams"}
+![This GIF utilizes gganimate() to show the increasing amount of games that go against each team. 
+We can see that the Nuggets have the most games go against them.](please_work.gif)
+This GIF utilizes gganimate() to show the increasing amount of games that go against each team. 
+We can see that the Nuggets have the most games go against them.
+:::
+:::{.card title ="[Code] Timeline of Unexpected Game Occurrences for the Top Teams"}
+```{r}
+#| echo: true
+# Currently having trouble getting all of the code to show. I talked to Professor
+# Thayer and he said to just leave a comment explaining the issue. Sorry!
+heat <-
+  unexpected_players_df_clean |>
+  select(opponentteamName) |>
+  filter(opponentteamName == "Bucks" | opponentteamName == "Nuggets" | opponentteamName == "Warriors") |>
+  mutate(gameNum = seq(1, n())) |>
+  mutate(victim = 1)
+
+heat2 <-
+  heat |>
+  complete(opponentteamName, gameNum, fill = list(victim = 0))
+
+heat3 <-
+  heat2 |>
+  group_by(opponentteamName) |>
+  arrange(opponentteamName, gameNum) |>
+  mutate(count = cumsum(victim))
+
+a <- ggplot(heat3, aes(
+  x = gameNum, 
+  y = count, 
+  fill = opponentteamName)
+) + 
+    labs(title = "Timeline",
+           x = "# of Games",
+           y = "Amount of Occurrences",
+           fill = "Teams",
+           caption = "this took me like an hour") + 
+  geom_area(stat = "identity") +
+  transition_reveal(gameNum) 
+
+help <- animate(a, nframes = 100, fps = 10, renderer = gifski_renderer())
+anim_save("please_work.gif", animation = help)
+```
+
+:::
+# Page 5
+
+:::{.card title ="Conclusion"}
+Our analysis shows that there is a positive correlation between playing time and scoring. Players with longer playing time generally score more points in breakout games. 
+
+We found that the percentage of unexpected performances at home (54.03%) was higher than that in away (45.97%), which may be related to confidence. The teams with the most unexpected performances against them are the Denver Nuggets, Milwaukee Bucks, and Golden State Warriors, with 71, 69, and 66 records, respectively. Since we did not consider the total number of games played against each team, we cannot determine which team has the highest probability of allowing unexpected performances. Our dataset only includes unexpected performances. This may lead us to overestimate typical player performance.
+
+In the future, we hope to include more data, including typical game performances, and consider more factors, such as coaching decisions and team strategies. This will help us analyze and understand the factors behind unexpected performances more comprehensively and accurately.
+:::
+
+# Page 6
+
+:::{.card title ="Works Cited"}
+- Basketball-Reference. “Glossary: Game Score.” *Basketball-Reference.com*, https://www.basketball-reference.com/about/glossary.html#game_score.
+- Basketball-Reference. “About Box Plus/Minus (BPM).” *Basketball-Reference.com*, https://www.basketball-reference.com/about/bpm2.html.
+- The Pudding. “Ranking the Biggest NBA Finals Carry Jobs.” *The Pudding*, https://pudding.cool/2021/08/nba-carry/.
+- Sportico. “Lillard’s 71 Points Just Another in NBA’s Year of Outliers: Data Viz.” *Sportico*, https://www.sportico.com/leagues/basketball/2023/damian-lillard-71-points-trail-blazers-rockets-nba-outliers-1234710856/.
+- Sports Illustrated. “Sandro Mamukelashvili Breakout vs. Knicks, By the Numbers.” *Sports Illustrated*, https://www.si.com/nba/knicks/onsi/news/spurs-sandro-mamukelashvili-breakout-new-york-knicks-numbers.
+
+##### Data Sources
+
+- The Pudding. “NBA Unexpected Dataset.” *GitHub*, https://github.com/the-pudding/data/blob/master/nba-unexpected/nba.csv.
+- Moore, Eoin. “Historical NBA Data and Player Box Scores.” *Kaggle*, https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores.
+
+##### Coding Notes
+
+- Avery Lee used the official R language documentation to understand the specifics of certain functions and to figure out which functions in Java translate to R (example: abs()). He would search up the concept or function and add "r documentation" at the end of the search.https://www.rdocumentation.org/
+- Avery Lee used a gganimate() cheatsheet on GitHub to learn how to use the function and library. Currently, none of the functions taught in class can create an animmated graph. https://rstudio.github.io/cheatsheets/gganimate.pdf
+- Avery Lee also looked at the official gifski documentation to learn how to save and export a GIF created by gganimate(). This is essential for gganimate() and cannot be replaced by functions we learned in class. https://www.rdocumentation.org/packages/gifski/versions/1.32.0-2/topics/gifski
+- On top of all of that, Avery Lee used the official documentation for ggplot2 to learn how to use geom_area(). https://ggplot2.tidyverse.org/reference/geom_ribbon.html
+
+- We all used the resources discussed and taught during the INFO 201 lectures throughout the quarter.
+
+:::
+
+:::{.card title ="About Us"}
+Our group is analyzing the data of the greatest unexpected games in NBA history to see if there are any correlations between the data. Our group is AH-2, and our lab is on Wednesdays at 12:30-1:20 PM at Denny Hall with Randy Xia. Our team consists of the following members:
+
+- Yuelin He (The information school, University of Washington;yuelih4@uw.edu) is interested in data documentation for this project and interested in data collecting and cleaning in Informatics.
+
+- Avery Lee (The Information School, University of Washington (Seattle); avery11@uw.edu) is interested in computer science and is looking to pursue a career in product management.
+
+- Collin Li (The Information School, University of Washington; collinli@uw.edu) is interested in comparing NBA players’ statistics to understand why some players have unexpectedly outstanding performances. He is interested in UI/UX design and hopes to make applications easier and more enjoyable to use.
+
+- Ethan Hsu, Informatics, ehsu08@uw.edu. I was interested in this topic because I am a basketball player and a fanatic, so looking at niche players or events has always been astonishing to me, which is why I wanted to analyze datasets of unexpected games. I am interested in Informatics because of how versatile the field is. I could choose to go into a technical field, or a field focusing on social sciences, so it keeps my options open.
+:::
